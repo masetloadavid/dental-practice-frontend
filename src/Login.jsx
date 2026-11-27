@@ -40,8 +40,8 @@ export default function Login({ onLogin }) {
       }
 
       // Save the login information for this browser session.
-      sessionStorage.setItem("dental_auth_token", data.token);
-      sessionStorage.setItem("dental_user", JSON.stringify(data.user));
+      localStorage.setItem("love2smile_auth_token", data.token);
+      localStorage.setItem("love2smile_auth_user", JSON.stringify(data.user));
 
       onLogin(data.user);
     } catch (err) {

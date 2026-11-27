@@ -1,8 +1,13 @@
 const API_BASE_URL = "https://dental-practice-backend-production.up.railway.app";
 
+
 export async function getPatients() {
   const response = await fetch(`${API_BASE_URL}/api/patients`);
-  return response.json();
+  const data = await response.json();
+
+  console.log("PATIENTS API RESPONSE:", data);
+
+  return data;
 }
 
 export async function addPatient(patient) {
@@ -18,26 +23,69 @@ export async function addPatient(patient) {
 }
 
 export async function getAppointments() {
-  const response = await fetch(`${API_BASE_URL}/api/appointments`);
+  const token = localStorage.getItem("love2smile_auth_token");
+
+  const response = await fetch(`${API_BASE_URL}/api/appointments`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+  });
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || data.message || `Failed to load appointments (${response.status})`);
+  }
+
   return response.json();
 }
 
+
 export async function addAppointment(appointment) {
+  const token = localStorage.getItem("love2smile_auth_token");
+
   const response = await fetch(`${API_BASE_URL}/api/appointments`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify(appointment),
   });
 
-  return response.json();
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      data.error || data.message || "Failed to create appointment."
+    );
+  }
+
+  return data;
 }
 
+
+
 export async function getAnalytics() {
-  const response = await fetch(`${API_BASE_URL}/api/analytics`);
-  return response.json();
+  const token = localStorage.getItem("love2smile_auth_token");
+
+  const response = await fetch(`${API_BASE_URL}/api/analytics`, {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${token}`
+    }
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || "Failed to load analytics");
+  }
+
+  return data;
 }
+
 
 export async function runReminders() {
   const response = await fetch(`${API_BASE_URL}/api/reminders/run`, {

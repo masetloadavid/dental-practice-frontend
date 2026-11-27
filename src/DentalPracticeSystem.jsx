@@ -168,21 +168,25 @@ const simulateSendWhatsApp = async (phone, message) => {
 
 // ─── MAIN APP COMPONENT ───────────────────────────────────────────────────────
 export default function DentalPracticeSystem({ user, onLogout }) {
-  const [authUser, setAuthUser] = useState(() => {
-    try {
-      const savedUser = localStorage.getItem("love2smile_auth_user");
-      return savedUser ? JSON.parse(savedUser) : null;
-    } catch {
-      return null;
-    }
-  });
-
+  console.log("DENTAL COMPONENT BODY STARTED", user);
+  const [authUser, setAuthUser] = useState(user || null);
   const [loginUsername, setLoginUsername] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
 
   const [activeTab, setActiveTab] = useState("dashboard");
+  
+const [managedUsers, setManagedUsers] = useState([]);
+const [usersLoading, setUsersLoading] = useState(false);
+const [usersError, setUsersError] = useState("");
+const [userForm, setUserForm] = useState({
+  full_name: "",
+  username: "",
+  password: "",
+  branch: "Love2Smile With Braces",
+});
+
     const handleLogin = async (e) => {
     e.preventDefault();
 
@@ -224,6 +228,141 @@ export default function DentalPracticeSystem({ user, onLogout }) {
       setLoginLoading(false);
     }
   };
+
+const loadManagedUsers = async () => {
+  setUsersLoading(true);
+  setUsersError("");
+
+  const token = localStorage.getItem("love2smile_auth_token");
+
+console.log("TOKEN INSIDE loadManagedUsers:", {
+  exists: !!token,
+  length: token?.length,
+});
+
+  try {
+    const response = await fetch(
+      "https://dental-practice-backend-production.up.railway.app/api/users",
+      {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || data.message || "Could not load users."
+      );
+    }
+
+    setManagedUsers(Array.isArray(data) ? data : data.users || []);
+  } catch (error) {
+    setUsersError(error.message || "Could not load users.");
+  } finally {
+    setUsersLoading(false);
+  }
+};
+
+const handleCreateReceptionist = async (e) => {
+  e.preventDefault();
+  setUsersError("");
+
+  try {
+    const response = await fetch(
+      "https://dental-practice-backend-production.up.railway.app/api/users",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("love2smile_auth_token")}`,
+        },
+        body: JSON.stringify(userForm),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || data.message || "Could not create receptionist account."
+      );
+    }
+
+    setUserForm({
+      full_name: "",
+      username: "",
+      password: "",
+      branch: "Love2Smile With Braces",
+    });
+
+    await loadManagedUsers();
+    alert(data.message || "Receptionist account created successfully.");
+  } catch (error) {
+    setUsersError(error.message || "Could not create receptionist account.");
+  }
+};
+
+useEffect(() => {
+  console.log("Manager access check:", authUser, activeTab);
+
+  if (activeTab === "manageUsers" && authUser?.role === "MANAGER") {
+    loadManagedUsers();
+  }
+}, [activeTab, authUser]);
+
+const handleToggleUserStatus = async (managedUser) => {
+  const nextIsActive = !managedUser.is_active;
+
+  const action = nextIsActive ? "activate" : "deactivate";
+
+  if (
+    !window.confirm(
+      `Are you sure you want to ${action} ${managedUser.full_name}'s account?`
+    )
+  ) {
+    return;
+  }
+
+  try {
+    const response = await fetch(
+      `https://dental-practice-backend-production.up.railway.app/api/users/${managedUser.id}/status`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${sessionStorage.getItem("dental_auth_token")}`,
+        },
+        body: JSON.stringify({
+          is_active: nextIsActive,
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || data.success === false) {
+      throw new Error(
+        data.error || data.message || "Could not update account status."
+      );
+    }
+
+    await loadManagedUsers();
+
+    alert(
+      data.message ||
+        `Account ${nextIsActive ? "activated" : "deactivated"} successfully.`
+    );
+  } catch (error) {
+    setUsersError(
+      error.message || "Could not update account status."
+    );
+  }
+};
 
 const handleLogout = () => {
   localStorage.removeItem("love2smile_auth_token");
@@ -275,11 +414,13 @@ const handleLogout = () => {
   useEffect(() => {
   async function loadData() {
     try {
-      const patientsData = await getPatients();
-      const appointmentsData = await getAppointments();
+      
+const patientsData = await getPatients();
+console.log("PATIENTS DATA INSIDE loadData:", patientsData);
 
-      const mappedPatients = Array.isArray(patientsData)
-  ? patientsData.map(p => ({
+// Save patients even if the appointments request fails.
+const mappedPatients = Array.isArray(patientsData)
+  ? patientsData.map((p) => ({
       id: p.id,
       name: p.name || p.full_name || "",
       phone: p.phone || "",
@@ -289,9 +430,21 @@ const handleLogout = () => {
       notes: p.notes || "",
       lastVisit: p.lastVisit || p.last_visit || "",
       nextRecall: p.nextRecall || p.next_recall || "",
-      appointments: []
+      appointments: [],
     }))
   : [];
+
+setPatients(mappedPatients);
+
+let appointmentsData = [];
+
+try {
+  appointmentsData = await getAppointments();
+  console.log("APPOINTMENTS DATA INSIDE loadData:", appointmentsData);
+} catch (appointmentError) {
+  console.error("Appointments could not load:", appointmentError);
+}
+
 
 setPatients(mappedPatients);
 const mappedAppointments = Array.isArray(appointmentsData)
@@ -307,6 +460,8 @@ const mappedAppointments = Array.isArray(appointmentsData)
         duration: a.duration || 60,
         type: a.type || a.appointment_type || "Check-up & Clean",
         status: a.status || "confirmed",
+        branch: a.branch || a.branch_name || "",
+        dentistSlot: a.dentistSlot ?? a.dentist_slot ?? 1,
         remindersSent: {
           week: false,
           day: false,
@@ -591,7 +746,7 @@ try {
         
 headers: {
   "Content-Type": "application/json",
-  "Authorization": `Bearer ${sessionStorage.getItem("dental_auth_token")}`,
+  "Authorization": `Bearer ${localStorage.getItem("love2smile_auth_token")}`,
 },
 
         body: JSON.stringify({
@@ -1241,6 +1396,9 @@ return (
             { id: "onlineBooking", icon: <CalendarCheck size={16} />, label: "Online Booking" },
             { id: "metrics", icon: <TrendingUp size={16} />, label: "Analytics" },
             { id: "reviews", icon: <TrendingUp size={16} />, label: "Google Reviews" },
+            ...(user?.role === "MANAGER" ? [
+  { id: "manageUsers", icon: <Users size={16} />, label: "Manage Users" },
+] : []),
           ].map(item => (
             <div key={item.id} style={s.navItem(activeTab === item.id)} onClick={() => setActiveTab(item.id)}>
               {item.icon} {item.label}
@@ -1344,10 +1502,12 @@ Run Reviews
                     <Plus size={13} />
                   </button>
                 </div>
-                {appointments.filter(a => a.date === fmt(new Date())).length === 0 ? (
+                {appointments.filter(a => String(a.date || a.appointment_date || "").slice(0, 10) === fmt(new Date())).length === 0 ? (
                   <p style={{ color: "#94a3b8", fontSize: 13 }}>No appointments today.</p>
                 ) : (
-                  appointments.filter(a => a.date === fmt(new Date())).map(appt => (
+                  appointments.filter(a =>
+  String(a.date || a.appointment_date || "").slice(0, 10) === fmt(new Date())
+).map(appt => (
                     <div key={appt.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid #f1f5f9" }}>
                       <div style={{ width: 40, height: 40, borderRadius: 8, background: "#eff6ff", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                         <Clock size={16} color="#2563eb" />
@@ -1355,6 +1515,15 @@ Run Reviews
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 13, fontWeight: 600, color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{appt.patientName}</div>
                         <div style={{ fontSize: 11, color: "#64748b" }}>{appt.time} · {appt.type}</div>
+                        <div style={{ fontSize: 11, color: "#64748b", marginTop: 3 }}>
+  {appt.branch || appt.branch_name || "Surgery not specified"}
+</div>
+
+{(appt.branch || appt.branch_name) === "Love2Smile at Reitz" && (
+  <div style={{ fontSize: 11, color: "#2563eb", marginTop: 2 }}>
+    Dentist: {Number(appt.dentist_slot) === 2 ? "Dr Kekana" : "Dr Ramosobela"}
+  </div>
+)}
                       </div>
                       <span style={s.badge(appt.status)}>{appt.status}</span>
                     </div>
@@ -1604,6 +1773,8 @@ const mappedAppointments = Array.isArray(updatedAppointments)
       duration: a.duration || 60,
       type: a.type || a.appointment_type || "Check-up & Clean",
       status: a.status || "confirmed",
+      branch: a.branch || a.branch_name || "",
+      dentistSlot: a.dentistSlot ?? a.dentist_slot ?? 1,
       remindersSent: {
         week: false,
         day: false,
@@ -1728,6 +1899,14 @@ setShowBookingForm(false);
                       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
                         <div>
                           <div style={{ fontWeight: 600, fontSize: 14, color: "#0f172a" }}>{appt.patientName}</div>
+                          <div style={{ fontSize: 12, color: "#2563eb", marginTop: 3 }}>
+  {appt.branch || appt.branch_name || "Surgery not specified"}
+  {(appt.branch || appt.branch_name) === "Love2Smile at Reitz" && (
+  <div style={{ fontSize: 12, color: "#2563eb", marginTop: 3 }}>
+    Dentist: {Number(appt.dentist_slot) === 2 ? "Dr Kekana" : "Dr Ramosobela"}
+  </div>
+)}
+</div>
                           <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>{appt.time} · {appt.duration} min · {appt.type}</div>
                         </div>
                         <span style={s.badge(appt.status)}>{appt.status}</span>
@@ -2031,6 +2210,115 @@ Analytics Dashboard
             </div>
           </div>
         )}
+
+
+{/* MANAGE USERS */}
+{activeTab === "manageUsers" && authUser?.role === "MANAGER" && (
+  <div>
+    <div style={s.header}>
+      <h1 style={s.h1}>Manage Users</h1>
+      <p>Create receptionist accounts and assign them to a surgery.</p>
+    </div>
+
+    <div style={s.card}>
+      <h2 style={s.h2}>Create Receptionist Account</h2>
+
+      {usersError && (
+        <p style={{ color: "red" }}>{usersError}</p>
+      )}
+
+      <form
+  onSubmit={handleCreateReceptionist}
+  style={{
+    display: "flex",
+    flexDirection: "column",
+    gap: "12px",
+    maxWidth: "500px",
+  }}
+>
+        <label>Full name</label>
+        <input
+          required
+          value={userForm.full_name}
+          onChange={(e) =>
+            setUserForm({ ...userForm, full_name: e.target.value })
+          }
+        />
+
+        <label>Username</label>
+        <input
+          required
+          value={userForm.username}
+          onChange={(e) =>
+            setUserForm({ ...userForm, username: e.target.value })
+          }
+        />
+
+        <label>Temporary password</label>
+        <input
+          required
+          type="password"
+          value={userForm.password}
+          onChange={(e) =>
+            setUserForm({ ...userForm, password: e.target.value })
+          }
+        />
+
+        <label>Assigned surgery</label>
+        <select
+          required
+          value={userForm.branch}
+          onChange={(e) =>
+            setUserForm({ ...userForm, branch: e.target.value })
+          }
+        >
+          <option value="Love2Smile With Braces">
+            Love2Smile With Braces
+          </option>
+          <option value="Love2Smile at Reitz">
+            Love2Smile at Reitz
+          </option>
+          <option value="Love2Smile Cullinan">
+            Love2Smile Cullinan
+          </option>
+        </select>
+
+        <button type="submit" disabled={usersLoading}>
+          Create Receptionist
+        </button>
+      </form>
+    </div>
+
+    <div style={s.card}>
+      <h2 style={s.h2}>Existing Accounts</h2>
+
+      {usersLoading && <p>Loading accounts...</p>}
+
+      {!usersLoading && managedUsers.length === 0 && (
+        <p>No receptionist accounts found.</p>
+      )}
+
+      {managedUsers.map((managedUser) => (
+        <div
+          key={managedUser.id || managedUser.username}
+          style={{
+            padding: "12px 0",
+            borderBottom: "1px solid #e5e7eb",
+          }}
+        >
+          <strong>
+            {managedUser.full_name || managedUser.username}
+          </strong>
+          <p>Username: {managedUser.username}</p>
+          <p>Surgery: {managedUser.branch || "Not assigned"}</p>
+          <p>Role: {managedUser.role}</p>
+        </div>
+      ))}
+    </div>
+  </div>
+)}
+
+
         {/* GOOGLE REVIEWS */}
 {activeTab === "reviews" && (
 <div>
